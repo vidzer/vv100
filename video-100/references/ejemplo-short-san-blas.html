@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>El monje del Fuerte de San Blas</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { createRng, lerp, noise2D, smoothstep, withAlpha } from "/core/runtime/motion.js";
+
+const D = 33.5;
+const CUES = [{"start": 0, "end": 0.693, "text": "En San Blas,"}, {"start": 0.693, "end": 2.32, "text": "Nayarit, sobre un cerro"}, {"start": 2.32, "end": 3.6, "text": "frente al Pacífico,"}, {"start": 3.6, "end": 4.48, "text": "siguen en pie las"}, {"start": 4.48, "end": 5.6, "text": "ruinas del Fuerte de"}, {"start": 5.6, "end": 6.390000000000001, "text": "San Basilio."}, {"start": 6.72, "end": 8.47, "text": "Le dicen La Contaduría."}, {"start": 8.88, "end": 9.52, "text": "De día,"}, {"start": 9.52, "end": 10.59, "text": "es un mirador."}, {"start": 10.64, "end": 11.6, "text": "Pero quienes suben de"}, {"start": 11.6, "end": 13.67, "text": "madrugada cuentan otra cosa."}, {"start": 14.194, "end": 15.8, "text": "Pasos sobre la piedra…"}, {"start": 15.8, "end": 16.95, "text": "cuando no hay nadie."}, {"start": 17.28, "end": 18.91, "text": "Voces entre los muros."}, {"start": 18.96, "end": 19.84, "text": "Y una figura con"}, {"start": 19.84, "end": 21.2, "text": "hábito, que recorre los"}, {"start": 21.2, "end": 23.2, "text": "pasillos. La leyenda dice"}, {"start": 23.2, "end": 24, "text": "que es el padre"}, {"start": 24, "end": 25.4, "text": "José María Mercado,"}, {"start": 25.4, "end": 26.31, "text": "que murió de forma"}, {"start": 26.32, "end": 27.28, "text": "trágica en el siglo"}, {"start": 27.28, "end": 29.59, "text": "diecinueve. ¿Sigue ahí?"}, {"start": 29.6, "end": 30.68, "text": "Esto es…"}, {"start": 30.68, "end": 32.309999999999995, "text": "Noches de Leyendas."}];
+// Shot boundaries as fractions of the narration.
+const cuts = [0, 8.6, 13.8, 19.0, 28.42, D];
+const stage = new ExplainerStage({
+  id: "san-blas-monje", title: "El monje del Fuerte de San Blas", bg: "#0b0c10",
+  fps: 30, duration: D,
+  events: [
+    { t: 0.2, sfx: "sub_drop", gain: 0.4 },
+    { t: cuts[1], sfx: "whoosh", gain: 0.3 },
+    { t: cuts[2], sfx: "riser", gain: 0.28 },
+    { t: cuts[3], sfx: "sub_drop", gain: 0.45 },
+    { t: cuts[4], sfx: "stamp", gain: 0.4 },
+    { t: cuts[4] + 2.2, sfx: "glitch", gain: 0.25 }
+  ]
+});
+stage.meta.bgm = "docu_drone";
+stage.meta.lang = "es";
+
+const { ctx } = stage;
+const ink = "#0b0c10", paper = "#EAE6DC", red = "#D83D43", amber = "#C7AD79", moonC = "#E9E4D2";
+const mono = '"Courier New", monospace', serif = 'Georgia, "Times New Roman", serif';
+const sans = '"Helvetica Neue", Arial, sans-serif';
+const rng = createRng(7);
+const stars = Array.from({ length: 160 }, () => [rng(), rng() * .55, rng() * 1.6 + .4, rng()]);
+
+function label(s, x, y, size, opts = {}) {
+  stage.drawText(s, x, y, { family: mono, weight: 400, color: paper, baseline: "middle",
+    align: "center", size, maxWidth: stage.safe.w, ...opts });
+}
+function vignette(a) {
+  const { W, H } = stage;
+  const g = ctx.createRadialGradient(W / 2, H * .48, H * .18, W / 2, H * .48, H * .72);
+  g.addColorStop(0, "#0000"); g.addColorStop(.6, withAlpha("#000000", a * .4)); g.addColorStop(1, withAlpha("#000000", a));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function grain(t, s) {
+  const { W, H } = stage; const f = Math.floor(t * 30);
+  ctx.save(); ctx.globalAlpha = s;
+  for (let i = 0; i < 900; i++) {
+    const x = (noise2D(i * .37, f * .11, 3) * .5 + .5) * W, y = (noise2D(f * .13, i * .29, 9) * .5 + .5) * H;
+    ctx.fillStyle = i % 2 ? "#fff" : "#000"; ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.restore();
+}
+function sky(t, warm = 0) {
+  const { W, H } = stage;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#05070d"); g.addColorStop(.55, warm ? "#2a2a2e" : "#101a2a"); g.addColorStop(1, "#05070d");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const [x, y, r, p] of stars) {
+    ctx.globalAlpha = (.35 + .35 * Math.sin(t * 2 + p * 9)) * (1 - warm);
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x * W, y * H, r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function moon(x, y, r, a = 1) {
+  const g = ctx.createRadialGradient(x, y, r * .2, x, y, r * 4);
+  g.addColorStop(0, withAlpha(moonC, .35 * a)); g.addColorStop(1, "#0000");
+  ctx.fillStyle = g; ctx.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+  ctx.globalAlpha = a; ctx.fillStyle = moonC; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+}
+function sea(t, top) {
+  const { W, H } = stage;
+  ctx.fillStyle = "#070b12"; ctx.fillRect(0, top, W, H - top);
+  for (let i = 0; i < 60; i++) {
+    const y = top + Math.pow(i / 60, 1.6) * (H - top);
+    const w = 30 + i * 6, x = W / 2 + noise2D(i * .7, t * .4, 2) * 90 - w / 2;
+    ctx.fillStyle = withAlpha(moonC, .25 * (1 - i / 60));
+    ctx.fillRect(x, y, w, 2 + i * .05);
+  }
+}
+// Hill with the ruined arcade on its crest.
+function hill(cx, base, scale, lit = 0) {
+  const { W } = stage;
+  ctx.fillStyle = "#020306";
+  ctx.beginPath(); ctx.moveTo(-50, base + 400);
+  ctx.bezierCurveTo(cx - 520 * scale, base, cx - 260 * scale, base - 210 * scale, cx, base - 230 * scale);
+  ctx.bezierCurveTo(cx + 260 * scale, base - 220 * scale, cx + 480 * scale, base - 40, W + 50, base + 400);
+  ctx.fill();
+  const y0 = base - 230 * scale, aw = 46 * scale, ah = 110 * scale;
+  for (let i = -3; i <= 3; i++) {
+    const x = cx + i * aw * 1.25 - aw / 2, broken = (i === -3 || i === 2);
+    ctx.fillStyle = "#020306";
+    ctx.fillRect(x - aw * .14, y0 - ah * (broken ? .7 : 1.12), aw * 1.28, ah * (broken ? .7 : 1.12));
+    if (!broken) {
+      ctx.fillStyle = lit ? withAlpha(amber, .1 + .5 * lit) : "#111a28";
+      ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 - ah * .6);
+      ctx.arc(x + aw / 2, y0 - ah * .6, aw / 2, Math.PI, 0); ctx.lineTo(x + aw, y0); ctx.fill();
+    }
+  }
+}
+// Stone corridor of arches seen in depth.
+function corridor(t, u, glow) {
+  const { W, H } = stage;
+  ctx.fillStyle = "#08090c"; ctx.fillRect(0, 0, W, H);
+  const vx = W / 2, vy = H * .46;
+  for (let k = 9; k >= 0; k--) {
+    const z = (k - (u * .6) % 1) + 1, s = 1 / z;
+    const w = W * 1.05 * s, h = H * .9 * s, x = vx - w / 2, y = vy + h * .42;
+    const shade = Math.max(0, 70 - k * 6);
+    ctx.fillStyle = `rgb(${shade + 20},${shade + 18},${shade + 16})`;
+    ctx.fillRect(x - w * .12, y - h, w * 1.24, h);
+    ctx.fillStyle = "#050507";
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - h * .62);
+    ctx.arc(vx, y - h * .62, w / 2, Math.PI, 0); ctx.lineTo(x + w, y); ctx.fill();
+  }
+  const g = ctx.createRadialGradient(vx, vy, 10, vx, vy, H * .35);
+  g.addColorStop(0, withAlpha(red, .22 * glow)); g.addColorStop(1, "#0000");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // Floor
+  ctx.fillStyle = "#0d0d10";
+  ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(vx - 40, vy + 40); ctx.lineTo(vx + 40, vy + 40); ctx.lineTo(W, H); ctx.fill();
+}
+function footprints(u, n) {
+  const { W, H } = stage; const vx = W / 2, vy = H * .46;
+  for (let i = 0; i < n; i++) {
+    const a = smoothstep(i * .45, i * .45 + .3, u) * (1 - smoothstep(i * .45 + 2.4, i * .45 + 3.2, u));
+    if (a <= 0) continue;
+    const d = 1 - i / (n + 1), y = lerp(vy + 60, H * .95, d), side = i % 2 ? 1 : -1;
+    const x = vx + side * 30 * d * 2.2, s = d * 1.6;
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s * .55); ctx.globalAlpha = a * .85;
+    ctx.fillStyle = red; ctx.beginPath(); ctx.ellipse(0, 0, 16, 38, 0, 0, 7); ctx.fill(); ctx.restore();
+  }
+}
+function monk(x, y, h, a, t) {
+  ctx.save(); ctx.globalAlpha = a;
+  const sway = noise2D(t * .8, 1, 4) * 6;
+  const g = ctx.createLinearGradient(x, y - h, x, y);
+  g.addColorStop(0, "#15161b"); g.addColorStop(1, "#000");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(x - h * .05 + sway, y - h);              // hood peak
+  ctx.quadraticCurveTo(x + h * .14 + sway, y - h * .98, x + h * .13, y - h * .78);
+  ctx.quadraticCurveTo(x + h * .24, y - h * .55, x + h * .25, y);
+  ctx.lineTo(x - h * .25, y);
+  ctx.quadraticCurveTo(x - h * .24, y - h * .55, x - h * .13, y - h * .78);
+  ctx.quadraticCurveTo(x - h * .15 + sway, y - h * .97, x - h * .05 + sway, y - h);
+  ctx.fill();
+  ctx.strokeStyle = withAlpha(red, .7 * a); ctx.lineWidth = 3; ctx.stroke();
+  ctx.restore();
+}
+
+stage.start((t, st) => {
+  const { W, H, safe } = st;
+  const shot = Math.min(cuts.findLastIndex(s => t >= s), cuts.length - 2);
+  const u = t - cuts[shot], len = cuts[shot + 1] - cuts[shot], p = u / len;
+  const fadeIn = smoothstep(0, .5, u);
+  if (shot === 0) {
+    st.useCamera({ zoom: 1 + .06 * p, t }, () => {
+      sky(t); moon(W * .76, H * .34, 70); sea(t, H * .62); hill(W * .45, H * .66, 1.4);
+    });
+    label("SAN BLAS, NAYARIT", W / 2, safe.top + 120, 66, { family: sans, weight: 300, letterSpacing: 10, alpha: smoothstep(.4, 1.2, u) });
+    label("Fuerte de San Basilio · La Contaduría", W / 2, safe.top + 200, 36, { family: serif, style: "italic", color: "#CFCAC0", alpha: smoothstep(1, 1.8, u) });
+  } else if (shot === 1) {
+    const day = 1 - smoothstep(.36, .46, p);
+    st.useCamera({ zoom: 1.15 + .08 * p, y: -60, t }, () => {
+      sky(t, day * .8); moon(W * .76, H * .34, 70, 1 - day * .7); sea(t, H * .62); hill(W * .5, H * .7, 2.1, day);
+    });
+    label(day > .5 ? "DE DÍA, UN MIRADOR" : "DE MADRUGADA…", W / 2, safe.top + 140, 62,
+      { family: sans, weight: 300, letterSpacing: 6, color: day > .5 ? paper : red, alpha: fadeIn });
+  } else if (shot === 2) {
+    st.useCamera({ zoom: 1 + .05 * p, t, shake: 2 }, () => { corridor(t, u, .4); footprints(u, 7); });
+    label("PASOS", W / 2, safe.top + 130, 84, { family: mono, letterSpacing: 18, color: red, alpha: fadeIn * (1 - smoothstep(.6, .66, p)) });
+    label("VOCES", W / 2, safe.top + 130, 84, { family: mono, letterSpacing: 18, color: paper, alpha: smoothstep(.64, .7, p) });
+  } else if (shot === 3) {
+    st.useCamera({ zoom: 1.02 + .08 * p, t }, () => {
+      corridor(t, u * .3, 1);
+      monk(W / 2 + lerp(-40, 40, p), H * .8, lerp(560, 760, p), smoothstep(.1, 1.2, u) * (.75 + .25 * Math.sin(t * 7)), t);
+    });
+    const show = a => smoothstep(a, a + .5, u);
+    ctx.fillStyle = withAlpha(ink, .82 * show(3.4)); ctx.fillRect(safe.left, safe.top + 40, safe.w, 250);
+    ctx.strokeStyle = withAlpha(red, show(3.4)); ctx.lineWidth = 3; ctx.strokeRect(safe.left, safe.top + 40, safe.w, 250);
+    label("P. JOSÉ MARÍA MERCADO", W / 2, safe.top + 110, 52, { family: sans, weight: 400, letterSpacing: 4, alpha: show(4.6) });
+    label("murió de forma trágica · siglo XIX", W / 2, safe.top + 180, 36, { family: serif, style: "italic", color: "#CFCAC0", alpha: show(6.3) });
+    label("LEYENDA LOCAL", W / 2, safe.top + 240, 28, { family: mono, letterSpacing: 8, color: red, alpha: show(3.8) });
+  } else {
+    ctx.fillStyle = ink; ctx.fillRect(0, 0, W, H);
+    st.useCamera({ zoom: 1 + .04 * p, t }, () => { moon(W / 2, H * .36, 90, .5 * fadeIn); hill(W / 2, H * .62, 1.2); });
+    label("¿SIGUE AHÍ?", W / 2, H * .7, 96, { family: sans, weight: 300, letterSpacing: 8, alpha: fadeIn * (1 - smoothstep(.2, .24, p)) });
+    label("NOCHES DE", W / 2, H * .68, 58, { family: serif, letterSpacing: 14, color: paper, alpha: smoothstep(.24, .3, p) });
+    label("LEYENDAS", W / 2, H * .68 + 100, 104, { family: serif, weight: 700, letterSpacing: 12, color: red, alpha: smoothstep(.28, .36, p) });
+  }
+  vignette(.85);
+  grain(t, .07);
+  st.drawCaptions(t, CUES, { size: 44, color: paper });
+});
+</script>
+</body>
+</html>
